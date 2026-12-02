@@ -2,7 +2,7 @@
 
 Run local static change checks, inspect dependencies, execute explicitly trusted test commands and produce portable verification evidence. Developers and CI maintainers can use every local command without an account. The source repository is `Zof-AI/zof-dev-cli`; the package identifier is `@zof-ai/cli`. npm and GitHub source installation are documented below.
 
-## CI/CD release gate (next release)
+## CI/CD release gate
 
 `zof gate --environment production` asks Zof whether a pipeline commit may deploy. It uses the same client as
 `zof-gate` and the GitHub Action. The existing `zof gate decide` spelling remains an alias.
@@ -16,7 +16,7 @@ In Watching, verdict failures are reported without stopping deployment; identity
 answer validation come from the shared client; consumers should use exit codes instead of parsing prose.
 
 The gate command uses the published `@zof-ai/gate@1.2.0` command API (`runGateCli`). It is not part of
-published CLI 0.2.1; it ships with the next CLI release.
+CLI 0.2.1; it is included in CLI 0.2.2.
 
 <!-- ZOF_NPM_INSTALL_START -->
 ## Install from npm
@@ -24,7 +24,7 @@ published CLI 0.2.1; it ships with the next CLI release.
 Use Node.js 22 or 24 and npm. File-based operations require Linux or macOS with Python 3.10 or newer; Windows file operations fail closed. In a new project directory, install the version used by this guide:
 
 ```sh
-npm install --ignore-scripts --save-exact @zof-ai/cli@0.2.1
+npm install --ignore-scripts --save-exact @zof-ai/cli@0.2.2
 npx --no-install zof --help
 ```
 
@@ -53,7 +53,7 @@ Package: [@zof-ai/cli](https://www.npmjs.com/package/@zof-ai/cli). The source-ch
 Requires Node.js 22 or 24, npm, and Git. Filesystem operations require Linux or macOS with Python 3.10 or newer; Windows file operations fail closed. Clone this repository and explicitly prepare its reviewed release dependencies:
 
 ```sh
-git clone --branch v0.2.1 --depth 1 https://github.com/Zof-AI/zof-dev-cli.git
+git clone --branch v0.2.2 --depth 1 https://github.com/Zof-AI/zof-dev-cli.git
 cd zof-dev-cli
 node scripts/bootstrap.mjs --allow-network
 npm ci --ignore-scripts --prefer-offline

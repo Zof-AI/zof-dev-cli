@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Add `zof gate --environment NAME` using the shared `@zof-ai/gate` client; retain `zof gate decide` as an alias.
 - Use the shared provider detection, strict gate-answer validation, redaction, break-glass handling and exits 0–4.
