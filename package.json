@@ -1,6 +1,6 @@
 {
   "name": "@zof-ai/cli",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "The Zof command line: local change verification, evidence and policy tools, the release gate, and the Zof console (reviews, Copilot, runs)",
   "type": "module",
   "main": "./dist/index.js",
@@ -65,6 +65,7 @@
     "@zof-ai/code-risk-score": "0.1.2",
     "@zof-ai/test-selection": "0.1.2",
     "@zof-ai/testgen": "0.1.1",
-    "@zof-ai/ci-evidence": "0.1.1"
+    "@zof-ai/ci-evidence": "0.1.1",
+    "@zof-ai/gate": "1.2.0"
   }
 }

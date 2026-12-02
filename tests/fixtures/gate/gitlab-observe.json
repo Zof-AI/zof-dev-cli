@@ -1,0 +1,52 @@
+{
+  "answered_at": "2026-11-13T10:00:04Z",
+  "approve_url": null,
+  "authorization_id": null,
+  "basis": null,
+  "change_id": "chg-1",
+  "commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "console_url": "https://console.example.com/releases/pr/chg-1",
+  "correlation_id": "corr-1",
+  "decision_id": "00000000-0000-0000-0000-000000000014",
+  "enforcement": "observe",
+  "environment": "prod-eu",
+  "failure": {
+    "code": "not_waitable",
+    "message": "Waiting can't unblock this deploy. Fix the reasons listed, then re-run the job."
+  },
+  "gate_id": "gate_11111111111111111111111111111111",
+  "inputs_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "kind": "gate_check",
+  "policy_environment": "production",
+  "poll_after_seconds": null,
+  "reasons": [
+    {
+      "code": "missing_blocking_evidence",
+      "message": "A required check hasn't run yet.",
+      "remedy": "run_capability",
+      "requirement_key": "performance.load"
+    },
+    {
+      "code": "unverifiable_requirement",
+      "message": "Zof can't check a required rule as it is written.",
+      "remedy": "add_criteria_or_waive",
+      "requirement_key": "performance.load"
+    }
+  ],
+  "reasons_total": 2,
+  "repo": "example-group/sub/shop",
+  "result": "fail",
+  "schema_version": 1,
+  "state": "final",
+  "subject": {
+    "base": "https://gitlab.example.com",
+    "mr_iid": 7,
+    "project_id": 42,
+    "project_path": "example-group/sub/shop",
+    "provider": "gitlab"
+  },
+  "tenant_id": "gitlab:group:gitlab.example.com-1001",
+  "verdict": "require_evidence",
+  "wait_until": "2026-11-13T10:30:00Z",
+  "waiting_for": null
+}

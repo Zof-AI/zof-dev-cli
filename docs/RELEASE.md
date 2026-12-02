@@ -1,6 +1,6 @@
 # Release process
 
-Version 0.2.1 is distributed under [Apache-2.0](../LICENSE). [GitHub Releases](https://github.com/Zof-AI/zof-dev-cli/releases) provides versioned source and reviewed build artifacts. Install `@zof-ai/cli@0.2.1` using the [npm quickstart](../README.md#install-from-npm). Refer to the release assets, commit SHA and recorded validation for the exact version.
+Version 0.2.2 is distributed under [Apache-2.0](../LICENSE). [GitHub Releases](https://github.com/Zof-AI/zof-dev-cli/releases) provides versioned source and reviewed build artifacts. Install `@zof-ai/cli@0.2.2` using the [npm quickstart](../README.md#install-from-npm). Refer to the release assets, commit SHA and recorded validation for the exact version.
 
 Start with the [source installation](../README.md#install-from-github-source). Run `node scripts/bootstrap.mjs --allow-network`, `npm ci --ignore-scripts --prefer-offline`, `npm run build`, `npm test`, and `npm pack --ignore-scripts`. The bootstrap checks the exact dependency release SHA256 and byte sizes. Do not replace failed checks with an unverified dependency or a `file:` reference in published metadata.
 
@@ -20,7 +20,7 @@ The workflow publishes to npm with [trusted publishing](https://docs.npmjs.com/t
 
 ### Cutting a release
 
-1. On a branch, set the new version, which must be above the latest version on npm (0.1.2 today), in `package.json` and `package-lock.json` (`npm version <version> --no-git-tag-version`), move the `Unreleased` changelog entries under the new version and update the version shown in the README and this document. Merge the pull request into `main` after review.
+1. On a branch, set the new version, which must be above the latest version on npm (check the registry before publishing), in `package.json` and `package-lock.json` (`npm version <version> --no-git-tag-version`), move the `Unreleased` changelog entries under the new version and update the version shown in the README and this document. Merge the pull request into `main` after review.
 2. Run **Actions** > **Release** on `main` with the version and `publish` left off. Inspect the candidate: the job summary records the tarball SHA256 and the `npm-tarball` artifact holds the exact package.
 3. Run **Release** again on `main` with the same version and `publish` on. The `candidate` job checks that the version matches `package.json` and is above the latest npm version, runs `npm run check` and packs the tarball; the `publish` job waits for a `release` reviewer, verifies the tarball's SHA256 and publishes that file with `npm publish --access public --provenance`. Nothing is rebuilt between the check and the publish.
 4. Tag the released commit `v<version>`, create the GitHub Release with the tarball and its SHA256, then complete the post-publication checks below.
