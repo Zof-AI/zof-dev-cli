@@ -2,6 +2,9 @@ import {readFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Exit, runGateCli, type CliIo, type ExitCode, type GateDeps} from '@zof-ai/gate';
 
+// Preserve the exit-code export used by existing CLI run consumers.
+export {EXIT} from './exit.js';
+
 export interface GateRuntime {
   env: Record<string, string | undefined>;
   io: CliIo;

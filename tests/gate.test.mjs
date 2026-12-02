@@ -55,7 +55,7 @@ test('JSON is the shared final answer, with no wrapper output on stdout', async 
   const r = runtime();
   assert.equal(await runGate([...ARGS, '--json'], r), Exit.Pass);
   assert.equal(r.stdout.length, 1);
-  assert.deepEqual(JSON.parse(r.stdout[0]), fixture('pass'));
+  assert.deepEqual(JSON.parse(r.stdout[0]), {...fixture('pass'), enforcement: 'enforce'});
   assert.ok(r.stderr.length > 0);
 });
 
