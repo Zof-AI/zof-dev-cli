@@ -2,6 +2,7 @@
 
 ## 0.2.3
 
+- Refresh the source-install lockfile to patched `fast-uri` 3.1.9, addressing its URI normalization advisories.
 - Require exactly one final result for every approved task before `zof runs create` (and `zof run`) exits successfully. Missing or duplicate results count as unchecked in text and JSON summaries.
 
 ## 0.2.2
