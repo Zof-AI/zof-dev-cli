@@ -30,7 +30,7 @@ function fixture(t, ext = 'apk') {
         const form = request.method === 'POST' ? await request.formData() : undefined;
         const file = form?.get('file');
         requests.push({
-          method: request.method, path: new URL(request.url).pathname,
+          method: request.method, url: new URL(request.url),
           bearer: request.headers.get('Authorization'), redirect: request.redirect,
           ...(file ? {file: file.name, bytes: Buffer.from(await file.arrayBuffer()), goals: form.getAll('goal')} : {}),
         });
@@ -48,24 +48,26 @@ test('APK submission uses the mobile CI bearer, preserves binary data and the or
   assert.equal(result.code, 0, result.err.join('\n'));
   assert.deepEqual(result.out, [run.url]);
   assert.deepEqual(result.requests, [{
-    method: 'POST', path: '/api/v1/mobile-tests', bearer: 'Bearer ' + key, redirect: 'manual',
+    method: 'POST', url: new URL('/api/v1/mobile-tests', origin), bearer: 'Bearer ' + key, redirect: 'manual',
     file: 'Android build.apk', bytes, goals: ['Make a note', 'Open the note'],
   }]);
 });
 
 test('AAB free exploration uses the saved device sign-in, follows the existing run through a transient failure, and gates on findings', async t => {
   const saved = {v: 1, token: session, expires_at: Date.now() + 3600000, console: origin};
+  const canonicalLink = 'https://console.example.test/mobile-tests/' + run.runId;
   const result = await fixture(t, 'aab')(['--fail-on-issues'], [
-    run, {runId: run.runId, status: 'queued'}, new Response(null, {status: 503, headers: {'Retry-After': '4'}}),
+    {...run, url: canonicalLink}, {runId: run.runId, status: 'queued'}, new Response(null, {status: 503, headers: {'Retry-After': '4'}}),
     {runId: run.runId, status: 'failed', findings: [{title: 'Saving an empty note crashes'}]},
   ], {env: {}, saved});
   assert.equal(result.code, 1, result.err.join('\n'));
-  assert.deepEqual(result.out, [run.url, 'Issues found', '  - Saving an empty note crashes']);
+  assert.deepEqual(result.out, [canonicalLink, 'Issues found', '  - Saving an empty note crashes']);
   assert.deepEqual(result.pauses, [3000, 4000]);
   assert.deepEqual(result.requests[0].goals, []);
   assert.equal(result.requests[0].file, 'Android build.aab');
   assert.ok(result.requests.every(r => r.bearer === 'Bearer ' + session));
-  assert.deepEqual(result.requests.slice(1).map(r => [r.method, r.path]), Array(3).fill(['GET', '/api/v1/mobile-tests/run_1']));
+  assert.ok(result.requests.every(r => r.url.origin === origin));
+  assert.deepEqual(result.requests.slice(1).map(r => [r.method, r.url.pathname]), Array(3).fill(['GET', '/api/v1/mobile-tests/run_1']));
 });
 
 test('exit codes distinguish findings and incomplete tests, and JSON stdout stays parseable', async t => {

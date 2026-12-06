@@ -69,9 +69,10 @@ export const mobileTest: Command = {
       if (!started || typeof started.runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(started.runId) || typeof started.url !== 'string') {
         throw new Error('The console returned an invalid run.');
       }
-      const origin = consoleOrigin(client.baseUrl);
-      const url = new URL(started.url, origin);
-      if (url.origin !== origin || url.pathname !== `/mobile-tests/${started.runId}` || url.username || url.password) throw new Error('The console returned an invalid run link.');
+      // A company alias can return the canonical console link. Poll the original client, never this display URL.
+      const url = new URL(started.url, consoleOrigin(client.baseUrl));
+      consoleOrigin(url.origin);
+      if (url.pathname !== `/mobile-tests/${started.runId}` || url.username || url.password) throw new Error('The console returned an invalid run link.');
       const run = {runId: started.runId, url: url.href};
       if (!wait) {
         ctx.o.out(ctx.json ? formatJson(run) : run.url);
