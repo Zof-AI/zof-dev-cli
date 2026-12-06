@@ -9,6 +9,7 @@ import {parseArgs, UsageError} from './args.js';
 import {AUTH} from './commands/auth.js';
 import {CONFIG} from './commands/config.js';
 import {COPILOT} from './commands/copilot.js';
+import {mobileTest} from './commands/mobile.js';
 import {EVENTS, RUNS_STREAM, SERVICES} from './commands/platform.js';
 import {AGENTS, APPROVALS, ARTIFACTS, RUNS} from './commands/resources.js';
 import {show as reviewShow, start as reviewStart} from './commands/review.js';
@@ -38,6 +39,7 @@ export type {ConsoleDeps} from './context.js';
 const TOPICS: Record<string, {summary: string; commands: Record<string, Command>}> = {
   auth: {summary: 'Sign in to the Zof console', commands: AUTH},
   config: {summary: 'Console CLI configuration (~/.zof/config.json)', commands: CONFIG},
+  mobile: {summary: 'Test Android builds on Zof', commands: {test: mobileTest}},
   agents: {summary: 'Agent catalog and dispatch', commands: AGENTS},
   runs: {summary: 'Runs and their live activity', commands: {...RUNS, stream: RUNS_STREAM}},
   artifacts: {summary: 'Artifacts of an engine run', commands: ARTIFACTS},

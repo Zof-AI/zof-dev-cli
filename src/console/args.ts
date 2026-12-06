@@ -1,9 +1,9 @@
 /** Thrown for a command line the user must fix: exit 2, like the rest of zof. */
 export class UsageError extends Error {}
 
-export type FlagKind = 'bool' | 'string' | 'int';
+export type FlagKind = 'bool' | 'string' | 'strings' | 'int';
 export interface FlagSpec {kind: FlagKind; char?: string; options?: readonly string[]; min?: number; max?: number}
-export interface Parsed {args: string[]; flags: Record<string, string | boolean | number | undefined>}
+export interface Parsed {args: string[]; flags: Record<string, string | string[] | boolean | number | undefined>}
 
 /** `--flag value`, `--flag=value`, `-c value` and booleans; anything unknown is a usage error, never ignored. */
 export function parseArgs(argv: string[], flags: Record<string, FlagSpec>, maxArgs: number): Parsed {
@@ -31,6 +31,11 @@ export function parseArgs(argv: string[], flags: Record<string, FlagSpec>, maxAr
       const n = Number(value);
       if ((spec.min !== undefined && n < spec.min) || (spec.max !== undefined && n > spec.max)) throw new UsageError(`--${name} must be between ${spec.min ?? 0} and ${spec.max}.`);
       out.flags[name] = n;
+    } else if (spec.kind === 'strings') {
+      if (eq === -1 && value.startsWith('--')) throw new UsageError(`--${name} needs a value.`);
+      const previous = out.flags[name];
+      if (Array.isArray(previous)) previous.push(value);
+      else out.flags[name] = [value];
     } else {
       out.flags[name] = value;
     }

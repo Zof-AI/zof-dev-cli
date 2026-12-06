@@ -18,7 +18,7 @@ export const isTerminal = (status: string): boolean => status === 'done' || stat
 // any other error (a 4xx) is an answer and stops the wait.
 // (Status 0 is also used for an unreadable answer, UNKNOWN_ERROR: that is not worth asking again.)
 const transient = (e: unknown): boolean =>
-  e instanceof ApiError && (e.errorCode === 'NETWORK_ERROR' || e.statusCode === 408 || e.statusCode === 429 || e.statusCode >= 500)
+  e instanceof ApiError && e.transient
 
 /**
  * Asks for the review every interval until it is done or failed, or the time runs out. Each fetch is told how
