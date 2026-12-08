@@ -24,6 +24,9 @@ const GITHUB_REMOTE = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@
 // The console still takes these older names and shows them under another category.
 const SHOWN_AS: Readonly<Record<string, string>> = {ai: 'security', data: 'reliability'};
 const TERMINAL = ['finished', 'cancelled', 'failed', 'timed_out'];
+const ACTIVE = ['planned', 'approved', 'running', 'validating', 'sealing', 'cancelling'];
+// A newer console may add a step, so an unknown state gets this long to move on.
+const UNKNOWN_WAIT_MS = 600_000;
 const PLAN_WAIT_MS = 120_000;
 const POLL_MS = 2_000;
 
@@ -133,7 +136,7 @@ function price(body: Record<string, unknown>): string {
 
 export async function runCommand(argv: string[], deps: RunDeps): Promise<ExitCode> {
   if (argv.length === 1 && ['--help', '-h', 'help'].includes(argv[0])) { deps.write('out', RUN_HELP); return EXIT.pass; }
-  let say = printer(deps, [], false);
+  let say = printer(deps, [], argv.includes('--json'));
   let pending = '';
   try {
     if (argv[0] === 'cancel') return await cancel(argv.slice(1), deps);
@@ -178,7 +181,7 @@ export async function runCommand(argv: string[], deps: RunDeps): Promise<ExitCod
     const expires = typeof view.body.plan_expires_at === 'string' ? ` · expires ${clean(view.body.plan_expires_at, 40)}` : '';
     say(`Price: ${cost} · plan ${planSha.slice(0, 12)}${expires}`);
     const notRun = notRunOf(view.body, tasks, o.categories);
-    if (!ticked.length) for (const line of notRun) say(`Not run: ${line}`);
+    for (const line of notRun) say(`Not run: ${line}`);
     if (!ticked.length) throw new Stop(EXIT.config, `None of these tests can start from here. Open ${link} to start them.`, 'nothing_to_start');
     if (notRun.length) say('Some of what you asked for will not run, so this command will exit 1 even if the rest pass.');
     const question = `Run ${ticked.length} ${ticked.length === 1 ? 'test' : 'tests'} for ${cost}? [y/N] `;
@@ -218,6 +221,7 @@ async function follow(deps: RunDeps, call: Caller, runId: string, link: string, 
   const release = deps.onInterrupt(() => { stopped = true; });
   try {
     let after: number | null = null;
+    let knownAt = deps.now();
     for (;;) {
       if (stopped) {
         say(`Stopped following. The run keeps going: ${link}. To stop it: zof runs cancel ${runId}`);
@@ -235,6 +239,8 @@ async function follow(deps: RunDeps, call: Caller, runId: string, link: string, 
       }
       if (typeof r.body.next_after === 'number' && Number.isSafeInteger(r.body.next_after)) after = r.body.next_after;
       if (TERMINAL.includes(String(r.body.state))) break;
+      if (ACTIVE.includes(String(r.body.state))) knownAt = deps.now();
+      else if (deps.now() - knownAt >= UNKNOWN_WAIT_MS) throw new Stop(EXIT.unavailable, `Zof reports a run state this version does not know (${clean(r.body.state, 30) || 'none'}).`);
       await deps.sleep(POLL_MS);
     }
     const end = await readRun(call, runId);

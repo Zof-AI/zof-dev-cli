@@ -208,6 +208,28 @@ test('run: an outage once the start was sent never invites a retry that bills a 
   assert.doesNotMatch(refused.out,/may still be going/);
 });
 
+test('run: what will not run is named before the question',async()=>{
+  const r=await harness('run',[...runArgs,'--category','privacy'],{interactive:true,answers:['n'],routes:happyRoutes({[`GET /api/runs/${RUN}`]:[planned({tasks:[task(T1)]})]})});
+  assert.equal(r.code,EXIT.blocked);assert.match(r.out,/^Not run: privacy: Zof planned no test for it\.$/m);
+});
+
+test('run: a state this version does not know is not followed for ever',async()=>{
+  for(const state of ['paused_by_moon',undefined]){
+    const r=await harness('run',[...runArgs,'--yes'],{routes:happyRoutes({[`GET /api/runs/${RUN}/events`]:[json(200,{run_id:RUN,state,events:[]})]})});
+    assert.equal(r.code,EXIT.unavailable,r.out);assert.match(r.out,/does not know/);assert.match(r.out,/The run may still be going/);
+  }
+  const events=[...Array(3).fill(json(200,{state:'new_step',events:[]})),json(200,{state:'finished',events:[]})];
+  const back=await harness('run',[...runArgs,'--yes'],{routes:happyRoutes({[`GET /api/runs/${RUN}/events`]:events})});
+  assert.equal(back.code,EXIT.pass,back.out);
+});
+
+test('run: with --json, errors before the sign-in go to stderr',async()=>{
+  for(const [argv,options] of [[['--json','--wat'],{}],[['--json'],{}],[[...runArgs,'--json'],{store:null}]]){
+    const r=await harness('run',argv,options);
+    assert.notEqual(r.code,EXIT.pass);assert.ok(r.lines.length);assert.ok(r.lines.every(l=>l.stream==='err'),r.out);
+  }
+});
+
 test('run: invalid input is exit 2 before any keychain or network use',async()=>{
   for(const argv of [['--commit',SHA,'--site','https://a.test','--category','security'],['--repo','acme/app','--site','https://a.test','--category','security'],['--repo','acme/app','--commit','abc','--site','https://a.test','--category','security'],
     ['--repo','acme/app','--commit',SHA,'--category','security'],['--repo','acme/app','--commit',SHA,'--site','https://a.test/path','--category','security'],['--repo','acme/app','--commit',SHA,'--site','https://a.test'],

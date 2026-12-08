@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `zof runs create` names what will not run before the question too, stops following after 10 minutes of a run state it doesn't know (exit 3), and with `--json` prints early errors on stderr.
+
 ## 0.2.3
 
 - Refresh the source-install lockfile to patched `fast-uri` 3.1.9, addressing its URI normalization advisories.
