@@ -37,8 +37,11 @@ async function harness(command,argv,{store=memoryStore(signedIn()),signIn=fromSt
 
 const task=(id,over={})=>({task_id:id,category:'security',title:'Headers',state:'proposed',default_ticked:true,gate:{ok:true},...over});
 const planned=(over={})=>json(200,{run_id:RUN,state:'planned',plan_sha256:PLAN,plan_expires_at:'2030-01-01T00:30:00Z',billing:{mode:'credits',estimate_credits:12},
-  tasks:[task(T1),task(T2,{title:'Login flow',default_ticked:false,gate:{ok:false,code:'address_not_verified',message:'Prove you control the address first.'}}),task(T3,{category:'privacy',title:'Cookies',default_ticked:false})],...over});
-const runArgs=['--repo','acme/app','--commit',SHA,'--site','https://staging.example.test','--site-env','staging','--category','security','--category','privacy'];
+  tasks:[task(T1),extra()],...over});
+// A lead the Tester carried into a category nobody asked for: optional, so leaving it unstarted is not a gap.
+const extra=(over={})=>task(T3,{category:'privacy',title:'Cookies',default_ticked:false,raised:{from_category:'security',reason:'Cookie seen'},...over});
+const gated=(over={})=>task(T2,{title:'Login flow',default_ticked:false,gate:{ok:false,code:'address_not_verified',message:'Prove you control the address first.'},...over});
+const runArgs=['--repo','acme/app','--commit',SHA,'--site','https://staging.example.test','--site-env','staging','--category','security'];
 const happyRoutes=(over={})=>({
   'POST /api/runs/plan':[json(202,{run_id:RUN,state:'planning'})],
   [`GET /api/runs/${RUN}`]:[json(200,{run_id:RUN,state:'planning'}),planned(),json(200,{run_id:RUN,state:'finished',tasks:[task(T1,{state:'finished',outcome:'passed'})]})],
@@ -55,13 +58,13 @@ test('run: plans, shows gates and price, starts exactly the ticked tests, follow
   const r=await harness('run',[...runArgs,'--authorize','https://staging.example.test','--yes'],{routes:happyRoutes()});
   assert.equal(r.code,EXIT.pass,r.out);
   const plan=r.requests.find(q=>q.path==='/api/runs/plan');
-  assert.deepEqual(plan.json,{repo:'acme/app',sha:SHA,ref:{kind:'commit',label:SHA},site_url:'https://staging.example.test',environment:{site:'staging'},categories:['security','privacy']});
+  assert.deepEqual(plan.json,{repo:'acme/app',sha:SHA,ref:{kind:'commit',label:SHA},site_url:'https://staging.example.test',environment:{site:'staging'},categories:['security']});
   assert.equal(plan.headers.authorization,'Bearer '+TOKEN);assert.match(plan.headers['idempotency-key'],UUID);
   const start=r.requests.find(q=>q.path===`/api/runs/${RUN}/start`);
   assert.deepEqual(start.json,{plan_sha256:PLAN,approved_task_ids:[T1],authorized_origins:['https://staging.example.test']});
   assert.match(start.headers['idempotency-key'],UUID);
-  assert.match(r.out,/\[x\] Headers/);assert.match(r.out,/\[ \] Login flow: Prove you control the address first\. \(address_not_verified\)/);
-  assert.match(r.out,/\[ \] Cookies: Not started from here/);assert.match(r.out,/Price: 12 credits · plan 9f9f9f9f9f9f/);
+  assert.match(r.out,/\[x\] Headers/);assert.ok(!r.out.includes('Not run:'),r.out);
+  assert.match(r.out,/\[ \] Cookies: Optional/);assert.match(r.out,/Price: 12 credits · plan 9f9f9f9f9f9f/);
   assert.match(r.out,/Headers: finding \(low\) Missing HSTS/);assert.ok(!r.out.includes('Maybe'),'unconfirmed findings stay on the run page');
   assert.match(r.out,/Run finished: 1 passed, 0 found issues, 0 couldn't be checked/);
   assert.ok(r.requests.some(q=>q.path===`/api/runs/${RUN}/events?after=3`),'events resume after the last sequence');
@@ -70,10 +73,36 @@ test('run: plans, shows gates and price, starts exactly the ticked tests, follow
 
 test('run: a terminal still asks even with --yes; anything but yes starts nothing',async()=>{
   const r=await harness('run',[...runArgs,'--yes'],{interactive:true,answers:['n'],routes:happyRoutes()});
-  assert.equal(r.code,EXIT.pass);assert.deepEqual(r.asked,['Run 1 test for 12 credits? [y/N] ']);
+  assert.equal(r.code,EXIT.blocked);assert.deepEqual(r.asked,['Run 1 test for 12 credits? [y/N] ']);
   assert.ok(!r.requests.some(q=>q.path.endsWith('/start')));assert.match(r.out,/Not started/);
   const yes=await harness('run',runArgs,{interactive:true,answers:['y'],routes:happyRoutes()});assert.equal(yes.code,EXIT.pass,yes.out);
   assert.ok(yes.requests.some(q=>q.path.endsWith('/start')));
+  for(const reply of ['','yes please',null]){const no=await harness('run',runArgs,{interactive:true,answers:[reply],routes:happyRoutes()});assert.equal(no.code,EXIT.blocked,String(reply));}
+});
+
+test('run: a requested test or category that never runs exits 1 and is named, even when the rest pass',async t=>{
+  const privacy=[...runArgs,'--category','privacy'];
+  for(const [name,argv,tasks,line] of [
+    ['a blocked test',runArgs,[task(T1),gated()],/^Not run: Login flow \(security\): Prove you control the address first\. \(address_not_verified\)$/m],
+    ['an unticked test Zof did not add itself',privacy,[task(T1),extra({raised:null})],/^Not run: Cookies \(privacy\): Not started from here/m],
+    ['an unreadable raised marker is not optional',runArgs,[task(T1),extra({raised:true})],/^Not run: Cookies \(privacy\)/m],
+    ['a category with no test',privacy,[task(T1)],/^Not run: privacy: Zof planned no test for it\.$/m],
+    ['a category with only an unstarted optional test',privacy,[task(T1),extra()],/^Not run: privacy: no test of this category was started\.$/m],
+    ['an unreadable planned test',runArgs,[task(T1),{task_id:12,category:'security'}],/^Not run: 1 planned test Zof's answer did not describe\.$/m],
+  ]) await t.test(name,async()=>{
+    const r=await harness('run',[...argv,'--yes','--json'],{routes:happyRoutes({[`GET /api/runs/${RUN}`]:[planned({tasks}),json(200,{run_id:RUN,state:'finished',tasks:[task(T1,{outcome:'passed'})]})]})});
+    assert.equal(r.code,EXIT.blocked,r.out);assert.match(r.out,line);
+    assert.deepEqual(r.requests.find(q=>q.path.endsWith('/start')).json.approved_task_ids,[T1]);
+    const summary=JSON.parse(r.lines.find(l=>l.stream==='out').line);
+    assert.equal(summary.passed,1);assert.equal(summary.not_run.length,1);noToken(r);
+  });
+});
+
+test('run: the older category names count as the category they are shown under',async()=>{
+  const argv=[...runArgs.slice(0,-1),'ai','--category','data','--yes'];
+  const tasks=[task(T1),task(T2,{category:'reliability'})];
+  const r=await harness('run',argv,{routes:happyRoutes({[`GET /api/runs/${RUN}`]:[planned({tasks}),json(200,{run_id:RUN,state:'finished',tasks:tasks.map(x=>({...x,outcome:'passed'}))})]})});
+  assert.equal(r.code,EXIT.pass,r.out);
 });
 
 test('run: without a terminal it needs --yes, and starts nothing without it',async()=>{
@@ -154,8 +183,29 @@ test('run: never a stack trace, never a terminal escape from the server',async()
 
 test('run: an unreadable price is never free; nothing startable starts nothing',async()=>{
   const r=await harness('run',[...runArgs,'--yes'],{routes:happyRoutes({[`GET /api/runs/${RUN}`]:[planned({billing:{mode:'credits',estimate_credits:null},tasks:[task(T2,{default_ticked:false,gate:{ok:false,message:'Tick it in Zof.'}})]})]})});
-  assert.equal(r.code,EXIT.config);assert.match(r.out,/a price Zof will show you/);assert.match(r.out,/None of these tests can start from here/);
+  assert.equal(r.code,EXIT.config);assert.match(r.out,/a price Zof will show you/);assert.match(r.out,/None of these tests can start from here/);assert.match(r.out,/^Not run: Headers \(security\): Tick it in Zof\.$/m);
   assert.ok(!r.requests.some(q=>q.path.endsWith('/start')));
+});
+
+test('run: an outage once the start was sent never invites a retry that bills a second run',async t=>{
+  const down=json(503,{code:'unavailable'});
+  for(const [name,over,code] of [
+    ['the start itself',{[`POST /api/runs/${RUN}/start`]:[down]},EXIT.unavailable],
+    ['a lost start answer, then not_planned',{[`POST /api/runs/${RUN}/start`]:[down,json(409,{code:'not_planned',state:'running'})]},EXIT.config],
+    ['a lost start answer, then any refusal',{[`POST /api/runs/${RUN}/start`]:[down,json(401,{error:'unauthorized'})]},EXIT.token],
+    ['following it',{[`GET /api/runs/${RUN}/events`]:[new TypeError('socket hang up')]},EXIT.unavailable],
+    ['the final read',{[`GET /api/runs/${RUN}`]:[planned(),down]},EXIT.unavailable],
+    ['a sign-in that expired while following',{[`GET /api/runs/${RUN}/events`]:[json(401,{error:'unauthorized'})]},EXIT.token],
+  ]) await t.test(name,async()=>{
+    const r=await harness('run',[...runArgs,'--yes'],{routes:happyRoutes(over)});
+    assert.equal(r.code,code,r.out);assert.doesNotMatch(r.out,/Nothing more was done|try again in/);
+    assert.match(r.out,/The run may still be going/);assert.ok(r.out.includes(`${CONSOLE}/runs/${RUN} before you run this again`),r.out);
+    assert.ok(r.out.includes(`zof runs cancel ${RUN}`));noToken(r);
+  });
+  const early=await harness('run',[...runArgs,'--yes'],{routes:{'POST /api/runs/plan':[down]}});
+  assert.match(early.out,/Nothing more was done; try again/);assert.doesNotMatch(early.out,/may still be going/);
+  const refused=await harness('run',[...runArgs,'--yes'],{routes:happyRoutes({[`POST /api/runs/${RUN}/start`]:[json(409,{code:'plan_changed'})]})});
+  assert.doesNotMatch(refused.out,/may still be going/);
 });
 
 test('run: invalid input is exit 2 before any keychain or network use',async()=>{

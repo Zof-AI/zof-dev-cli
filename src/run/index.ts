@@ -1,8 +1,8 @@
 /** The planned test-run flow (`zof runs create --repo`, alias `zof run`) with the real process: network, terminal and Ctrl-C. */
 import {spawn as nodeSpawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {createInterface} from 'node:readline/promises';
 import {fetchHttpClient} from '../gate/http.js';
+import {askLine} from './ask.js';
 import type {RunDeps, SignIn} from './common.js';
 import type {Spawn} from './keychain.js';
 
@@ -34,10 +34,7 @@ export function productionRunDeps(version: string, signIn: () => Promise<SignIn 
     uuid: () => randomUUID(),
     write: (stream, line) => { (stream === 'out' ? process.stdout : process.stderr).write(line + '\n'); },
     interactive: process.stdin.isTTY === true,
-    ask: async question => {
-      const rl = createInterface({input: process.stdin, output: process.stderr});
-      try { return await rl.question(question); } catch { return null; } finally { rl.close(); }
-    },
+    ask: askLine,
     onInterrupt: handler => {
       process.on('SIGINT', handler);
       return () => { process.removeListener('SIGINT', handler); };

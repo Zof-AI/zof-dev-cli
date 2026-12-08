@@ -510,7 +510,7 @@ describe('other console commands', () => {
       assert.equal(yes.requests.length, 1);
       for (const reply of ['n', '', 'yes please', null]) {
         const no = await run('agents', base, {...started(), reply});
-        assert.equal(no.code, 0, String(reply));
+        assert.equal(no.code, 1, String(reply));
         assert.equal(no.requests.length, 0, String(reply));
         assert.match(no.out, /Not started/);
       }
@@ -521,6 +521,15 @@ describe('other console commands', () => {
       assert.equal(r.code, 0, r.err);
       assert.deepEqual(r.asked, []);
       assert.equal(r.requests.length, 1);
+    });
+
+    test('an outage on the start says the run may have started; a refusal does not', async () => {
+      const down = await run('agents', args, route(json(502, {})));
+      assert.equal(down.code, 1);
+      assert.match(down.err, /The run may have started.*\/runs before you run this again/);
+      const no = await run('agents', args, route(json(400, {code: 'invalid'})));
+      assert.equal(no.code, 1);
+      assert.doesNotMatch(no.err, /may have started/);
     });
 
     test('with nobody to ask (CI, a pipe) it refuses without --yes: exit 2, nothing sent, --json too', async () => {

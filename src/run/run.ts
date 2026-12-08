@@ -3,7 +3,7 @@
  * (spec 2026-11-21 §2). Ctrl-C stops following and never cancels; `zof runs cancel <id>` cancels.
  */
 import {EXIT, type ExitCode} from '../gate/exit.js';
-import {Stop, callConsole, clean, finish, printer, refused, usage, type Answer, type RunDeps, type SignIn} from './common.js';
+import {Stop, callConsole, clean, codeOf, finish, printer, refused, usage, type Answer, type RunDeps, type SignIn} from './common.js';
 
 export const RUN_HELP = `zof runs create --repo OWNER/NAME (--pr N | --commit SHA) [--site URL --site-env ENV] [--api URL --api-env ENV]
         --category C [--category C…] [--authorize ORIGIN…] [--yes] [--json]
@@ -11,7 +11,7 @@ zof runs cancel mrun_…   (zof run is the same command: zof run --repo …, zof
 Plans the tests, shows each with its gate and the price, asks before starting, then follows the run.
 --pr without --commit reads the pull request's head from this checkout's origin. --yes skips the question only when
 stdin is not a terminal. Ctrl-C stops following; the run keeps going. Sign in first with zof auth login (or zof login).
-Exit 0 all passed, 1 issues found or not all checked, 2 invalid input or refused, 3 Zof unavailable, 4 not signed in.`;
+Exit 0 every requested test ran and passed, 1 issues found, a requested test or category did not run, or you answered no, 2 invalid input or refused, 3 Zof unavailable, 4 not signed in.`;
 
 const REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -21,6 +21,8 @@ const ENVIRONMENT = /^[a-z][a-z0-9_-]{0,31}$/;
 const ORIGIN = /^https?:\/\/[^/\s]+$/;
 // Exactly github.com, by its three remote forms: a host or path that only contains github.com is never trusted.
 const GITHUB_REMOTE = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}?)(?:\.git)?$/i;
+// The console still takes these older names and shows them under another category.
+const SHOWN_AS: Readonly<Record<string, string>> = {ai: 'security', data: 'reliability'};
 const TERMINAL = ['finished', 'cancelled', 'failed', 'timed_out'];
 const PLAN_WAIT_MS = 120_000;
 const POLL_MS = 2_000;
@@ -83,7 +85,7 @@ async function signedIn(deps: RunDeps): Promise<SignIn> {
   return signIn;
 }
 
-interface Task {task_id: string; category: string; title: string; ticked: boolean; gate: string; state: string; outcome: string}
+interface Task {task_id: string; category: string; title: string; ticked: boolean; optional: boolean; gate: string; state: string; outcome: string}
 
 function tasksOf(body: Record<string, unknown>): Task[] {
   const raw = Array.isArray(body.tasks) ? body.tasks : [];
@@ -97,10 +99,27 @@ function tasksOf(body: Record<string, unknown>): Task[] {
       task_id: r.task_id, category: clean(r.category, 40) || 'other', title: clean(r.title, 200) || r.task_id,
       // Only a task the console ticks and whose gate passed is ever started from here.
       ticked: r.default_ticked === true && ok,
+      // `raised` marks a test Zof added beyond the request; anything unreadable counts as requested.
+      optional: typeof r.raised === 'object' && r.raised !== null && typeof (r.raised as Record<string, unknown>).from_category === 'string',
       gate: ok ? '' : `${clean(gate.message, 300) || 'Start it in Zof.'}${typeof gate.code === 'string' ? ` (${clean(gate.code, 40)})` : ''}`,
       state: clean(r.state, 30), outcome: clean(r.outcome, 30),
     }];
   });
+}
+
+const whyNot = (t: Task): string => t.gate || (t.optional ? 'Optional; start it in Zof.' : 'Not started from here; start it in Zof.');
+
+/** What was asked for and won't run, each with its reason; any entry keeps the exit code off 0. */
+function notRunOf(body: Record<string, unknown>, tasks: Task[], categories: string[]): string[] {
+  const out = tasks.filter(t => !t.ticked && !t.optional).map(t => `${t.title} (${t.category}): ${whyNot(t)}`);
+  const unreadable = (Array.isArray(body.tasks) ? body.tasks.length : 0) - tasks.length;
+  if (unreadable > 0) out.push(`${unreadable} planned ${unreadable === 1 ? 'test' : 'tests'} Zof's answer did not describe.`);
+  for (const category of categories) {
+    const own = tasks.filter(t => t.category === (Object.hasOwn(SHOWN_AS, category) ? SHOWN_AS[category] : category));
+    if (!own.length) out.push(`${category}: Zof planned no test for it.`);
+    else if (own.every(t => !t.ticked && t.optional)) out.push(`${category}: no test of this category was started.`);
+  }
+  return out;
 }
 
 function price(body: Record<string, unknown>): string {
@@ -115,6 +134,7 @@ function price(body: Record<string, unknown>): string {
 export async function runCommand(argv: string[], deps: RunDeps): Promise<ExitCode> {
   if (argv.length === 1 && ['--help', '-h', 'help'].includes(argv[0])) { deps.write('out', RUN_HELP); return EXIT.pass; }
   let say = printer(deps, [], false);
+  let pending = '';
   try {
     if (argv[0] === 'cancel') return await cancel(argv.slice(1), deps);
     const o = parse(argv);
@@ -153,25 +173,33 @@ export async function runCommand(argv: string[], deps: RunDeps): Promise<ExitCod
     say(`Plan ${runId} for ${repo} @ ${sha.slice(0, 7)}${o.pr ? ` (pull request #${o.pr})` : ''}`);
     for (const category of [...new Set(tasks.map(t => t.category))]) {
       say(`${category[0].toUpperCase()}${category.slice(1)}`);
-      for (const t of tasks.filter(x => x.category === category)) say(t.ticked ? `  [x] ${t.title}` : `  [ ] ${t.title}: ${t.gate || 'Not started from here; start it in Zof.'}`);
+      for (const t of tasks.filter(x => x.category === category)) say(t.ticked ? `  [x] ${t.title}` : `  [ ] ${t.title}: ${whyNot(t)}`);
     }
     const expires = typeof view.body.plan_expires_at === 'string' ? ` · expires ${clean(view.body.plan_expires_at, 40)}` : '';
     say(`Price: ${cost} · plan ${planSha.slice(0, 12)}${expires}`);
+    const notRun = notRunOf(view.body, tasks, o.categories);
+    if (!ticked.length) for (const line of notRun) say(`Not run: ${line}`);
     if (!ticked.length) throw new Stop(EXIT.config, `None of these tests can start from here. Open ${link} to start them.`, 'nothing_to_start');
+    if (notRun.length) say('Some of what you asked for will not run, so this command will exit 1 even if the rest pass.');
     const question = `Run ${ticked.length} ${ticked.length === 1 ? 'test' : 'tests'} for ${cost}? [y/N] `;
     // --yes answers only when no person can: with a terminal the question is still asked.
     if (deps.interactive) {
       const reply = (await deps.ask(question))?.trim().toLowerCase();
-      if (reply !== 'y' && reply !== 'yes') { say(`Not started. The plan stays in Zof until it expires: ${link}`); return EXIT.pass; }
+      if (reply !== 'y' && reply !== 'yes') { say(`Not started. The plan stays in Zof until it expires: ${link}`); return EXIT.blocked; }
     } else if (!o.yes) {
       throw usage('stdin is not a terminal, so zof runs create cannot ask before starting. Pass --yes to start the ticked tests.');
     }
+    pending = `The run may still be going, and may use credits. Check ${link} before you run this again, or stop it with zof runs cancel ${runId}.`;
     const started = await call('POST', `/api/runs/${runId}/start`, {plan_sha256: planSha, approved_task_ids: ticked.map(t => t.task_id), authorized_origins: o.authorize}, deps.uuid(), 65_000);
-    if (started.status !== 202) throw refused(started, 'the start');
+    if (started.status !== 202) {
+      // A first-try refusal started nothing, unless the run had already left its plan.
+      if (!started.retried && codeOf(started) !== 'not_planned') pending = '';
+      throw refused(started, 'the start');
+    }
     say(`Started ${ticked.length} ${ticked.length === 1 ? 'test' : 'tests'}. Follow it in Zof: ${link}`);
-    return await follow(deps, call, runId, link, ticked, say, o.json);
+    return await follow(deps, call, runId, link, ticked, notRun, say, o.json);
   } catch (error) {
-    return finish(say, error);
+    return finish(say, error, pending);
   }
 }
 
@@ -184,7 +212,7 @@ async function readRun(call: Caller, runId: string): Promise<Answer> {
 }
 
 /** Task states and confirmed findings until the run ends; Ctrl-C stops following and never cancels. */
-async function follow(deps: RunDeps, call: Caller, runId: string, link: string, started: Task[], say: (line: string) => void, json: boolean): Promise<ExitCode> {
+async function follow(deps: RunDeps, call: Caller, runId: string, link: string, started: Task[], notRun: string[], say: (line: string) => void, json: boolean): Promise<ExitCode> {
   const titles = new Map(started.map(t => [t.task_id, t.title]));
   let stopped = false;
   const release = deps.onInterrupt(() => { stopped = true; });
@@ -223,8 +251,9 @@ async function follow(deps: RunDeps, call: Caller, runId: string, link: string, 
     const unchecked = titles.size - passed - issues;
     const state = clean(end.body.state, 30);
     say(`Run ${state}: ${passed} passed, ${issues} found issues, ${unchecked} couldn't be checked. ${link}`);
-    if (json) deps.write('out', JSON.stringify({run_id: runId, state, passed, found_issues: issues, couldnt_check: unchecked, url: link}));
-    return state === 'finished' && titles.size > 0 && passed === titles.size ? EXIT.pass : EXIT.blocked;
+    for (const line of notRun) say(`Not run: ${line}`);
+    if (json) deps.write('out', JSON.stringify({run_id: runId, state, passed, found_issues: issues, couldnt_check: unchecked, not_run: notRun, url: link}));
+    return state === 'finished' && !notRun.length && titles.size > 0 && passed === titles.size ? EXIT.pass : EXIT.blocked;
   } finally {
     release();
   }

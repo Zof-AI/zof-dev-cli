@@ -37,7 +37,7 @@ CLI 0.2.1; it is included in CLI 0.2.2.
 Use Node.js 22 or 24 and npm. File-based operations require Linux or macOS with Python 3.10 or newer; Windows file operations fail closed. In a new project directory, install the version used by this guide:
 
 ```sh
-npm install --ignore-scripts --save-exact @zof-ai/cli@0.2.2
+npm install --ignore-scripts --save-exact @zof-ai/cli@0.2.3
 npx --no-install zof --help
 ```
 
@@ -66,7 +66,7 @@ Package: [@zof-ai/cli](https://www.npmjs.com/package/@zof-ai/cli). The source-ch
 Requires Node.js 22 or 24, npm, and Git. Filesystem operations require Linux or macOS with Python 3.10 or newer; Windows file operations fail closed. Clone this repository and explicitly prepare its reviewed release dependencies:
 
 ```sh
-git clone --branch v0.2.2 --depth 1 https://github.com/Zof-AI/zof-dev-cli.git
+git clone --branch v0.2.3 --depth 1 https://github.com/Zof-AI/zof-dev-cli.git
 cd zof-dev-cli
 node scripts/bootstrap.mjs --allow-network
 npm ci --ignore-scripts --prefer-offline
@@ -150,14 +150,17 @@ zof auth logout                                  # (or zof logout)
 | services | `status`, `ping` |
 | events | `stream [--topics a,b]` |
 
-Every console command takes `--json` and `--help`. Exit 0 is success, 1 a failure or refusal (including not signed in), 2 a usage error. `zof review --wait` and `zof review show` exit 0 only for a review that finished and is complete, so CI can gate on them. **One sign-in.** `zof auth login` keeps the sign-in in your OS keychain (macOS Keychain, Windows Credential Manager, or a Secret Service keyring on Linux) through a pinned native binding. On Linux without the binding it uses `secret-tool`, which reads the secret from stdin, so the sign-in never appears in a process's arguments. Only where no keychain exists does it fall back to `~/.zof/credentials.json` (mode 0600), and it tells you so. A saved sign-in is sent only to the console that issued it. CI sets `ZOF_TOKEN` instead. `zof auth logout` revokes it in Zof and removes it from the keychain and the file.
+Every console command takes `--json` and `--help`. Exit 0 is success, 1 a failure or refusal (including not signed in), 2 a usage error. Answering no to `zof agents run` exits 1. `zof review --wait` and `zof review show` exit 0 only for a review that finished and is complete, so CI can gate on them. **One sign-in.** `zof auth login` keeps the sign-in in your OS keychain (macOS Keychain, Windows Credential Manager, or a Secret Service keyring on Linux) through a pinned native binding. On Linux without the binding it uses `secret-tool`, which reads the secret from stdin, so the sign-in never appears in a process's arguments. Only where no keychain exists does it fall back to `~/.zof/credentials.json` (mode 0600), and it tells you so. A saved sign-in is sent only to the console that issued it. CI sets `ZOF_TOKEN` instead. `zof auth logout` revokes it in Zof and removes it from the keychain and the file.
 
 **Planned test runs.** `zof runs create --repo …` (or `zof run …`) plans the tests, prints each with its gate and the price, asks `Run N tests for <price>? [y/N]`, then starts exactly the ticked tests with the plan's fingerprint and only the origins you pass with `--authorize`, and follows the run.
 - `--yes` skips the question only when stdin is not a terminal.
-- Ctrl-C stops following and never cancels; use `zof runs cancel mrun_…` to cancel.
+- Ctrl-C or Ctrl-D at the question starts nothing and exits 1.
+- If Zof stops answering after the start, the run may still be going. Check the printed link before running the command again, so you don't pay for a second run.
+- After the start, Ctrl-C stops following and never cancels; use `zof runs cancel mrun_…` to cancel.
 - `--pr` without `--commit` reads the pull request's head from this checkout's `origin`, and only if `origin` is that repository on github.com.
 - These runs never change whether a pull request can ship.
-- Exit codes: 0 all passed, 1 issues found or not all checked, 2 invalid input or a refusal, 3 Zof unavailable, 4 not signed in.
+- Every requested category must run. A test that can't start, or a category with no started test, is listed as `Not run:` with the reason (`not_run` in `--json`), and the command exits 1 even if the rest pass. Optional tests Zof suggests beyond your request don't count.
+- Exit codes: 0 every requested test ran and passed; 1 issues found, not all checked, a requested test or category did not run, or you answered no; 2 invalid input or a refusal, 3 Zof unavailable, 4 not signed in.
 
 ## Environment variables
 

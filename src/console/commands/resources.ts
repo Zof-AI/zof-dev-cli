@@ -114,7 +114,7 @@ const agentsRun: Command = {
     say('  Price: a price Zof will show you');
     if (!yes) {
       const reply = (await ask!('Continue? [y/N] '))?.trim().toLowerCase();
-      if (reply !== 'y' && reply !== 'yes') { say('  Not started.'); return 0; }
+      if (reply !== 'y' && reply !== 'yes') { say('  Not started.'); return 1; }
     }
 
     let r: Row;
@@ -125,6 +125,10 @@ const agentsRun: Command = {
       // The address gate (a heavy agent): its codes, never its text.
       if (error instanceof ApiError && error.statusCode === 403 && ADDRESS_GATE.has(error.serverCode ?? '')) {
         throw new ApiError(403, error.errorCode, `This agent needs a confirmed address; start it in the console: ${origin}/ai-agents/${encodeURIComponent(key)}`, error.requestId, undefined, error.serverCode);
+      }
+      // No answer is not a refusal: a second try has a new key and could bill a second run.
+      if (error instanceof ApiError && (error.statusCode === 0 || error.statusCode === 408 || error.statusCode >= 500)) {
+        throw new ApiError(error.statusCode, error.errorCode, `${error.message} The run may have started. Check ${origin}/runs before you run this again.`, error.requestId, error.retryAfterS, error.serverCode);
       }
       throw error;
     }
