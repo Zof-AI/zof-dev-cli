@@ -92,6 +92,41 @@ test('run: found issues or an unchecked test exit 1',async()=>{
   assert.equal(r.code,EXIT.blocked);assert.match(r.out,/1 found issues/);
 });
 
+test('run: final results account for every approved task exactly once',async t=>{
+  const passed=id=>task(id,{state:'finished',outcome:'passed'});
+  for(const [name,returned,expected] of [
+    ['missing approved task',[passed(T1)],{passed:1,couldnt_check:1}],
+    ['duplicate substitutes for missing task',[passed(T1),passed(T1)],{passed:0,couldnt_check:2}],
+    ['duplicate with all approved tasks',[passed(T1),passed(T2),passed(T1)],{passed:1,couldnt_check:1}],
+    ['malformed approved task',[passed(T1),{task_id:12,outcome:'passed'}],{passed:1,couldnt_check:1}],
+    ['only an unapproved task',[passed(T3)],{passed:0,couldnt_check:2}],
+    ['missing task collection',undefined,{passed:0,couldnt_check:2}],
+  ]) await t.test(name,async()=>{
+    const r=await harness('run',[...runArgs,'--yes','--json'],{routes:happyRoutes({
+      [`GET /api/runs/${RUN}`]:[planned({tasks:[task(T1),task(T2)]}),json(200,{run_id:RUN,state:'finished',tasks:returned})],
+    })});
+    assert.equal(r.code,EXIT.blocked,r.out);
+    assert.deepEqual(r.requests.find(q=>q.path.endsWith('/start')).json.approved_task_ids,[T1,T2]);
+    const summary=JSON.parse(r.lines.find(l=>l.stream==='out').line);
+    assert.equal(summary.passed,expected.passed);
+    assert.equal(summary.found_issues,0);
+    assert.equal(summary.couldnt_check,expected.couldnt_check);
+    assert.match(r.out,new RegExp(`${expected.passed} passed, 0 found issues, ${expected.couldnt_check} couldn't be checked`));
+    noToken(r);
+  });
+});
+
+test('run: complete approved results pass in any order and ignore unapproved tasks',async()=>{
+  const r=await harness('run',[...runArgs,'--yes','--json'],{routes:happyRoutes({
+    [`GET /api/runs/${RUN}`]:[planned({tasks:[task(T1),task(T2)]}),json(200,{run_id:RUN,state:'finished',tasks:[
+      task(T2,{state:'finished',outcome:'passed'}),task(T3,{outcome:'found_issues'}),task(T1,{state:'finished',outcome:'passed'}),
+    ]})],
+  })});
+  assert.equal(r.code,EXIT.pass,r.out);
+  const summary=JSON.parse(r.lines.find(l=>l.stream==='out').line);
+  assert.equal(summary.passed,2);assert.equal(summary.found_issues,0);assert.equal(summary.couldnt_check,0);noToken(r);
+});
+
 test('run: not signed in or expired is exit 4 with nothing sent',async()=>{
   for(const store of [memoryStore(),memoryStore(signedIn({expires_at:NOW-1})),memoryStore('not json'),null]){
     const r=await harness('run',[...runArgs,'--yes'],{store,routes:happyRoutes()});
