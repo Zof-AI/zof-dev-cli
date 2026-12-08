@@ -11,9 +11,22 @@ For GitHub-hosted repositories, set the one-time `ZOF_GATE_TOKEN` from Connect i
 Use `zof gate --help` for provider overrides, `--no-wait`, `--max-wait`, `--json` and `--break-glass`.
 GitHub Actions, GitLab, Bitbucket, Azure Pipelines, Jenkins, CircleCI and explicit CI flags use the shared detector.
 
-In Watching, verdict failures are reported without stopping deployment; identity/setup failures and failures before Zof confirms Watching still stop the job. Blocking enforces the verdict. Exit 0 lets the job continue. Every other exit stops it: 1 blocked, 2 configuration, 3 Zof unavailable,
+In Watching, verdict failures are reported without stopping deployment; identity/setup failures and failures before Zof confirms Watching still stop the job. Blocking enforces the verdict. Exit 0 lets the job continue. Every other exit stops it: 1 blocked (including an unfinished check), 2 configuration, 3 Zof unavailable,
 4 token problem. `--json` writes the shared answer to stdout and progress to stderr. Error wording and strict
 answer validation come from the shared client; consumers should use exit codes instead of parsing prose.
+
+By default, the command polls until the check finishes or its waiting limit is reached. `--max-wait` is in
+**minutes**, from 1 to 60 (default 10); the server also bounds the wait. For a deployment step, normally
+omit `--no-wait`. That option returns after the initial response, which may still have `state: waiting`.
+In Blocking, an unfinished check exits 1, including when the waiting limit is reached. This stops the job
+but does **not** establish a final policy rejection. Read the waiting reason and follow the console link
+for the check's status; do not ignore the exit to make the deployment continue.
+
+Exit 0 means the configured gate lets the job continue; it does **not** always mean a final ALLOW decision.
+Once Zof confirms Watching, pending or nonpassing results and availability failures may also exit 0.
+An accepted environment baseline or explicitly authorized break-glass can pass on a separate basis.
+Keep deployment conditional on a successful command and retain the response's state, enforcement mode
+and pass basis when reporting the result.
 
 The gate command uses the published `@zof-ai/gate@1.2.0` command API (`runGateCli`). It is not part of
 CLI 0.2.1; it is included in CLI 0.2.2.
