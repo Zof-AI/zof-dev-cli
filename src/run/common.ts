@@ -25,7 +25,7 @@ export interface RunDeps {
 }
 
 export class Stop extends Error {
-  constructor(readonly exit: ExitCode, readonly detail: string, readonly code?: string) { super(detail); }
+  constructor(readonly exit: ExitCode, readonly detail: string, readonly code?: string, readonly next = '') { super(detail); }
 }
 export const usage = (detail: string) => new Stop(EXIT.config, detail);
 
@@ -74,7 +74,8 @@ export function printer(deps: RunDeps, secrets: readonly string[], json: boolean
 
 const MAX_ATTEMPTS = 4;
 export interface Call {method: 'GET' | 'POST'; path: string; body?: unknown; token?: string; idempotencyKey?: string; timeoutMs?: number}
-export interface Answer {status: number; body: Record<string, unknown>}
+/** `retried`: an earlier attempt got no usable answer, so it may have taken effect. */
+export interface Answer {status: number; body: Record<string, unknown>; retried?: boolean}
 
 /** One console call: outages and 429s are retried (honouring Retry-After), then they are Zof's side (exit 3). */
 export async function callConsole(deps: RunDeps, base: string, call: Call): Promise<Answer> {
@@ -87,7 +88,7 @@ export async function callConsole(deps: RunDeps, base: string, call: Call): Prom
     let wait: number | undefined;
     try {
       const r = await deps.http({method: call.method, url: base + call.path, headers, ...(call.body !== undefined ? {body: JSON.stringify(call.body)} : {}), timeoutMs: call.timeoutMs ?? 30_000});
-      if (r.status !== 408 && r.status !== 429 && r.status < 500) return {status: r.status, body: parse(r)};
+      if (r.status !== 408 && r.status !== 429 && r.status < 500) return {status: r.status, body: parse(r), retried: attempt > 0};
       why = `HTTP ${r.status}`;
       wait = retryAfter(r);
     } catch (error) {
@@ -96,7 +97,7 @@ export async function callConsole(deps: RunDeps, base: string, call: Call): Prom
     if (attempt === MAX_ATTEMPTS - 1) break;
     await deps.sleep(wait ?? Math.min(30_000, 1000 * 2 ** attempt));
   }
-  throw new Stop(EXIT.unavailable, `Zof is unavailable right now (${why}). Nothing more was done; try again in a few minutes.`, 'unavailable');
+  throw new Stop(EXIT.unavailable, `Zof is unavailable right now (${why}).`, 'unavailable', 'Nothing more was done; try again in a few minutes.');
 }
 
 function parse(r: HttpResponse): Record<string, unknown> {
@@ -126,8 +127,9 @@ export function refused(a: Answer, what: string): Stop {
   return new Stop(EXIT.config, `Zof refused ${what} (code: ${code}).`, code);
 }
 
-export function finish(say: (line: string) => void, error: unknown): ExitCode {
-  if (error instanceof Stop) { say(error.detail); return error.exit; }
-  say(`zof stopped on an unexpected problem (${clean((error as Error)?.message ?? error, 160)}). Nothing more was done.`);
+/** `pending` replaces the usual next step once a start was sent, when trying again could bill a second run. */
+export function finish(say: (line: string) => void, error: unknown, pending = ''): ExitCode {
+  if (error instanceof Stop) { say([error.detail, pending || error.next].filter(Boolean).join(' ')); return error.exit; }
+  say(`zof stopped on an unexpected problem (${clean((error as Error)?.message ?? error, 160)}). ${pending || 'Nothing more was done.'}`);
   return EXIT.unavailable;
 }

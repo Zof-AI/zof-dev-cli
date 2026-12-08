@@ -187,6 +187,27 @@ test('run: an unreadable price is never free; nothing startable starts nothing',
   assert.ok(!r.requests.some(q=>q.path.endsWith('/start')));
 });
 
+test('run: an outage once the start was sent never invites a retry that bills a second run',async t=>{
+  const down=json(503,{code:'unavailable'});
+  for(const [name,over,code] of [
+    ['the start itself',{[`POST /api/runs/${RUN}/start`]:[down]},EXIT.unavailable],
+    ['a lost start answer, then not_planned',{[`POST /api/runs/${RUN}/start`]:[down,json(409,{code:'not_planned',state:'running'})]},EXIT.config],
+    ['a lost start answer, then any refusal',{[`POST /api/runs/${RUN}/start`]:[down,json(401,{error:'unauthorized'})]},EXIT.token],
+    ['following it',{[`GET /api/runs/${RUN}/events`]:[new TypeError('socket hang up')]},EXIT.unavailable],
+    ['the final read',{[`GET /api/runs/${RUN}`]:[planned(),down]},EXIT.unavailable],
+    ['a sign-in that expired while following',{[`GET /api/runs/${RUN}/events`]:[json(401,{error:'unauthorized'})]},EXIT.token],
+  ]) await t.test(name,async()=>{
+    const r=await harness('run',[...runArgs,'--yes'],{routes:happyRoutes(over)});
+    assert.equal(r.code,code,r.out);assert.doesNotMatch(r.out,/Nothing more was done|try again in/);
+    assert.match(r.out,/The run may still be going/);assert.ok(r.out.includes(`${CONSOLE}/runs/${RUN} before you run this again`),r.out);
+    assert.ok(r.out.includes(`zof runs cancel ${RUN}`));noToken(r);
+  });
+  const early=await harness('run',[...runArgs,'--yes'],{routes:{'POST /api/runs/plan':[down]}});
+  assert.match(early.out,/Nothing more was done; try again/);assert.doesNotMatch(early.out,/may still be going/);
+  const refused=await harness('run',[...runArgs,'--yes'],{routes:happyRoutes({[`POST /api/runs/${RUN}/start`]:[json(409,{code:'plan_changed'})]})});
+  assert.doesNotMatch(refused.out,/may still be going/);
+});
+
 test('run: invalid input is exit 2 before any keychain or network use',async()=>{
   for(const argv of [['--commit',SHA,'--site','https://a.test','--category','security'],['--repo','acme/app','--site','https://a.test','--category','security'],['--repo','acme/app','--commit','abc','--site','https://a.test','--category','security'],
     ['--repo','acme/app','--commit',SHA,'--category','security'],['--repo','acme/app','--commit',SHA,'--site','https://a.test/path','--category','security'],['--repo','acme/app','--commit',SHA,'--site','https://a.test'],

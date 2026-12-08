@@ -126,6 +126,10 @@ const agentsRun: Command = {
       if (error instanceof ApiError && error.statusCode === 403 && ADDRESS_GATE.has(error.serverCode ?? '')) {
         throw new ApiError(403, error.errorCode, `This agent needs a confirmed address; start it in the console: ${origin}/ai-agents/${encodeURIComponent(key)}`, error.requestId, undefined, error.serverCode);
       }
+      // No answer is not a refusal: a second try has a new key and could bill a second run.
+      if (error instanceof ApiError && (error.statusCode === 0 || error.statusCode === 408 || error.statusCode >= 500)) {
+        throw new ApiError(error.statusCode, error.errorCode, `${error.message} The run may have started. Check ${origin}/runs before you run this again.`, error.requestId, error.retryAfterS, error.serverCode);
+      }
       throw error;
     }
     if (emit(ctx, r)) return 0;

@@ -5,7 +5,8 @@
 - Refresh the source-install lockfile to patched `fast-uri` 3.1.9, addressing its URI normalization advisories.
 - Require exactly one final result for every approved task before `zof runs create` (and `zof run`) exits successfully. Missing or duplicate results count as unchecked in text and JSON summaries.
 - **CI jobs may newly fail:** `zof runs create` (and `zof run`) exits 1 when a requested test or category did not run, and lists each with its reason (`not_run` in `--json`). It used to exit 0 if the tests that did start passed. Optional tests Zof suggests beyond the request don't count.
-- Answering no to `zof runs create` or `zof agents run` exits 1 instead of 0.
+- Answering no to `zof runs create` or `zof agents run` exits 1 instead of 0. So does Ctrl-C or Ctrl-D at the question, which ended with exit 0 and no message on older Node 22.
+- When Zof stops answering after a run was asked to start, the message says the run may still be going and how to check it, instead of "try again".
 
 ## 0.2.2
 

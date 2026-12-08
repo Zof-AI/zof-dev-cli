@@ -3,7 +3,7 @@
  * (spec 2026-11-21 §2). Ctrl-C stops following and never cancels; `zof runs cancel <id>` cancels.
  */
 import {EXIT, type ExitCode} from '../gate/exit.js';
-import {Stop, callConsole, clean, finish, printer, refused, usage, type Answer, type RunDeps, type SignIn} from './common.js';
+import {Stop, callConsole, clean, codeOf, finish, printer, refused, usage, type Answer, type RunDeps, type SignIn} from './common.js';
 
 export const RUN_HELP = `zof runs create --repo OWNER/NAME (--pr N | --commit SHA) [--site URL --site-env ENV] [--api URL --api-env ENV]
         --category C [--category C…] [--authorize ORIGIN…] [--yes] [--json]
@@ -134,6 +134,7 @@ function price(body: Record<string, unknown>): string {
 export async function runCommand(argv: string[], deps: RunDeps): Promise<ExitCode> {
   if (argv.length === 1 && ['--help', '-h', 'help'].includes(argv[0])) { deps.write('out', RUN_HELP); return EXIT.pass; }
   let say = printer(deps, [], false);
+  let pending = '';
   try {
     if (argv[0] === 'cancel') return await cancel(argv.slice(1), deps);
     const o = parse(argv);
@@ -188,12 +189,17 @@ export async function runCommand(argv: string[], deps: RunDeps): Promise<ExitCod
     } else if (!o.yes) {
       throw usage('stdin is not a terminal, so zof runs create cannot ask before starting. Pass --yes to start the ticked tests.');
     }
+    pending = `The run may still be going, and may use credits. Check ${link} before you run this again, or stop it with zof runs cancel ${runId}.`;
     const started = await call('POST', `/api/runs/${runId}/start`, {plan_sha256: planSha, approved_task_ids: ticked.map(t => t.task_id), authorized_origins: o.authorize}, deps.uuid(), 65_000);
-    if (started.status !== 202) throw refused(started, 'the start');
+    if (started.status !== 202) {
+      // A first-try refusal started nothing, unless the run had already left its plan.
+      if (!started.retried && codeOf(started) !== 'not_planned') pending = '';
+      throw refused(started, 'the start');
+    }
     say(`Started ${ticked.length} ${ticked.length === 1 ? 'test' : 'tests'}. Follow it in Zof: ${link}`);
     return await follow(deps, call, runId, link, ticked, notRun, say, o.json);
   } catch (error) {
-    return finish(say, error);
+    return finish(say, error, pending);
   }
 }
 

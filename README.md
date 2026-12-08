@@ -141,7 +141,9 @@ Every console command takes `--json` and `--help`. Exit 0 is success, 1 a failur
 
 **Planned test runs.** `zof runs create --repo …` (or `zof run …`) plans the tests, prints each with its gate and the price, asks `Run N tests for <price>? [y/N]`, then starts exactly the ticked tests with the plan's fingerprint and only the origins you pass with `--authorize`, and follows the run.
 - `--yes` skips the question only when stdin is not a terminal.
-- Ctrl-C stops following and never cancels; use `zof runs cancel mrun_…` to cancel.
+- Ctrl-C or Ctrl-D at the question starts nothing and exits 1.
+- If Zof stops answering after the start, the run may still be going. Check the printed link before running the command again, so you don't pay for a second run.
+- After the start, Ctrl-C stops following and never cancels; use `zof runs cancel mrun_…` to cancel.
 - `--pr` without `--commit` reads the pull request's head from this checkout's `origin`, and only if `origin` is that repository on github.com.
 - These runs never change whether a pull request can ship.
 - Every requested category must run. A test that can't start, or a category with no started test, is listed as `Not run:` with the reason (`not_run` in `--json`), and the command exits 1 even if the rest pass. Optional tests Zof suggests beyond your request don't count.
