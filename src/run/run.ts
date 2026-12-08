@@ -210,14 +210,21 @@ async function follow(deps: RunDeps, call: Caller, runId: string, link: string, 
       await deps.sleep(POLL_MS);
     }
     const end = await readRun(call, runId);
-    const tasks = tasksOf(end.body).filter(t => titles.has(t.task_id));
-    const passed = tasks.filter(t => t.outcome === 'passed').length;
-    const issues = tasks.filter(t => t.outcome === 'found_issues').length;
-    const unchecked = tasks.length - passed - issues;
+    const results = new Map<string, Task | null>();
+    for (const task of tasksOf(end.body)) {
+      if (!titles.has(task.task_id)) continue;
+      // Multiple results for one approved task are ambiguous, even if they agree.
+      results.set(task.task_id, results.has(task.task_id) ? null : task);
+    }
+    // Missing or unusable results still count toward the tasks the user approved.
+    const outcomes = [...titles.keys()].map(id => results.get(id)?.outcome);
+    const passed = outcomes.filter(outcome => outcome === 'passed').length;
+    const issues = outcomes.filter(outcome => outcome === 'found_issues').length;
+    const unchecked = titles.size - passed - issues;
     const state = clean(end.body.state, 30);
     say(`Run ${state}: ${passed} passed, ${issues} found issues, ${unchecked} couldn't be checked. ${link}`);
     if (json) deps.write('out', JSON.stringify({run_id: runId, state, passed, found_issues: issues, couldnt_check: unchecked, url: link}));
-    return state === 'finished' && tasks.length > 0 && passed === tasks.length ? EXIT.pass : EXIT.blocked;
+    return state === 'finished' && titles.size > 0 && passed === titles.size ? EXIT.pass : EXIT.blocked;
   } finally {
     release();
   }
