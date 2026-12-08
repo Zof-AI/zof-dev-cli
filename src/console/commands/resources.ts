@@ -114,7 +114,7 @@ const agentsRun: Command = {
     say('  Price: a price Zof will show you');
     if (!yes) {
       const reply = (await ask!('Continue? [y/N] '))?.trim().toLowerCase();
-      if (reply !== 'y' && reply !== 'yes') { say('  Not started.'); return 0; }
+      if (reply !== 'y' && reply !== 'yes') { say('  Not started.'); return 1; }
     }
 
     let r: Row;

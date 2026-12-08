@@ -510,7 +510,7 @@ describe('other console commands', () => {
       assert.equal(yes.requests.length, 1);
       for (const reply of ['n', '', 'yes please', null]) {
         const no = await run('agents', base, {...started(), reply});
-        assert.equal(no.code, 0, String(reply));
+        assert.equal(no.code, 1, String(reply));
         assert.equal(no.requests.length, 0, String(reply));
         assert.match(no.out, /Not started/);
       }
