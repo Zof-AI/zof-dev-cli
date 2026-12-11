@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4 - 2026-12-11
+
+- `zof copilot ask` and `zof copilot chat` call the assistant Zof, not Copilot, in their help, banner and messages (for example "No answer from Zof." and "Zof is temporarily unavailable."). Commands, flags, `--json` output and exit codes are unchanged.
+
 ## 0.2.3
 
 - Refresh the source-install lockfile to patched `fast-uri` 3.1.9, addressing its URI normalization advisories.
