@@ -42,7 +42,7 @@ const TOPICS: Record<string, {summary: string; commands: Record<string, Command>
   runs: {summary: 'Runs and their live activity', commands: {...RUNS, stream: RUNS_STREAM}},
   artifacts: {summary: 'Artifacts of an engine run', commands: ARTIFACTS},
   approvals: {summary: 'Remediation plan approvals', commands: APPROVALS},
-  copilot: {summary: 'Ask Copilot (read-only from the CLI)', commands: COPILOT},
+  copilot: {summary: 'Ask Zof (read-only from the CLI)', commands: COPILOT},
   review: {summary: 'Code reviews of GitHub pull requests', commands: {show: reviewShow}},
   services: {summary: 'Console health', commands: SERVICES},
   events: {summary: 'Live platform events', commands: EVENTS},

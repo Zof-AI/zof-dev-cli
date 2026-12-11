@@ -1,7 +1,7 @@
 {
   "name": "@zof-ai/cli",
   "version": "0.2.3",
-  "description": "The Zof command line: local change verification, evidence and policy tools, the release gate, and the Zof console (reviews, Copilot, runs)",
+  "description": "The Zof command line: local change verification, evidence and policy tools, the release gate, and the Zof console (reviews, questions, runs)",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

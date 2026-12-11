@@ -8,7 +8,7 @@ import {reviewJson} from '../review-render.js';
 
 const ask: Command = {
   usage: 'zof copilot ask "<question>" [--json]',
-  summary: 'Ask Copilot one question (read-only from the CLI: it can answer and look things up, not change anything)',
+  summary: 'Ask Zof one question (read-only from the CLI: it can answer and look things up, not change anything)',
   args: ['question'],
   async run(ctx, p) {
     const question = (p.args[0] ?? '').trim();
@@ -53,12 +53,12 @@ const ask: Command = {
 
 const chat: Command = {
   usage: 'zof copilot chat',
-  summary: 'Chat with Copilot (read-only from the CLI: it can answer and look things up, not change anything)',
+  summary: 'Chat with Zof (read-only from the CLI: it can answer and look things up, not change anything)',
   async run(ctx) {
     const api = consoleApi(await ctx.authed());
     const {o} = ctx;
-    banner(o, 'Zof Copilot');
-    o.out(paint(o, 'dim', "  Read-only from the CLI: Copilot can answer and look things up, but can't start, approve or change anything."));
+    banner(o, 'Zof');
+    o.out(paint(o, 'dim', "  Read-only from the CLI: Zof can answer and look things up, but can't start, approve or change anything."));
     o.out(paint(o, 'dim', '  Type your message and press Enter. Type "exit" to quit.'));
     o.out('');
     const tty = ctx.deps.isTty && ctx.deps.output !== undefined;

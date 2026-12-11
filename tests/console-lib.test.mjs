@@ -228,14 +228,14 @@ describe('turnOutcome', () => {
   });
 
   test('exits 1 on a stopped turn, keeping any text, and on an empty answer', () => {
-    assert.deepEqual(turnOutcome([final('timeout', 'partial')]), {answer: 'partial', error: 'Copilot stopped (timeout).', exit: 1});
+    assert.deepEqual(turnOutcome([final('timeout', 'partial')]), {answer: 'partial', error: 'Zof stopped (timeout).', exit: 1});
     assert.equal(turnOutcome([final('complete', '')]).exit, 1);
   });
 
   test('says the turn is still running when the deadline stopped the read', () => {
     assert.deepEqual(turnOutcome([{type: 'start'}], 'deadline', 'c1'), {answer: null, error: 'Still running after 300s: see conversation c1 in the Zof console.', exit: 1});
-    assert.equal(turnOutcome([{type: 'start'}], 'dropped', 'c1').error, 'No answer from Copilot.');
-    assert.deepEqual(turnOutcome([{type: 'tool', name: 'x', status: 'done'}]), {answer: null, error: 'No answer from Copilot.', exit: 1});
+    assert.equal(turnOutcome([{type: 'start'}], 'dropped', 'c1').error, 'No answer from Zof.');
+    assert.deepEqual(turnOutcome([{type: 'tool', name: 'x', status: 'done'}]), {answer: null, error: 'No answer from Zof.', exit: 1});
   });
 
   test('cleans the answer and the error', () => {
@@ -290,7 +290,7 @@ describe('copilot turn wiring', () => {
   });
 
   test('errorHint turns the real refusals into one plain sentence', () => {
-    assert.equal(errorHint(new ApiError(503, 'unavailable', 'This is temporarily unavailable. Try again shortly.', 'r', 60)), 'Copilot is temporarily unavailable. Retry after 60s.');
+    assert.equal(errorHint(new ApiError(503, 'unavailable', 'This is temporarily unavailable. Try again shortly.', 'r', 60)), 'Zof is temporarily unavailable. Retry after 60s.');
     assert.equal(errorHint(new ApiError(404, 'conversation_not_found', 'Conversation not found')), 'Conversation not found. Start a new one: zof copilot chat.');
     assert.equal(errorHint(new ApiError(404, 'conversation_not_found', 'Conversation not found'), true), 'Conversation not found. Your next message starts a new one.');
     assert.equal(errorHint(new ApiError(413, 'payload_too_large', 'The message is too long.')), 'The message is too long. Shorten the question.');
