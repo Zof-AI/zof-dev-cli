@@ -457,7 +457,7 @@ describe('zof copilot', () => {
   test('the cost guard 503 says Copilot is unavailable with its Retry-After, exit 1', async () => {
     const r = await run('copilot', ['ask', 'q'], {routes: {'POST /api/copilot/conversations': json(503, {error: 'This is temporarily unavailable. Try again shortly.', code: 'unavailable'}, {'retry-after': '60'})}});
     assert.equal(r.code, 1);
-    assert.match(r.err, /Copilot is temporarily unavailable\. Retry after 60s\./);
+    assert.match(r.err, /Zof is temporarily unavailable\. Retry after 60s\./);
   });
 
   test('chat answers each line in one conversation and ends at exit', async () => {

@@ -124,7 +124,7 @@ Initialization exclusively creates `zof.config.json`; it will not overwrite one.
 
 ## Zof console commands
 
-The same `zof` also drives the Zof console: sign in once, then review pull requests, ask Copilot and follow runs from the terminal.
+The same `zof` also drives the Zof console: sign in once, then review pull requests, ask Zof and follow runs from the terminal.
 
 ```sh
 zof auth login                                   # (or zof login) device code flow; opens the console sign-in page
