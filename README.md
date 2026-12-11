@@ -132,6 +132,7 @@ zof review https://github.com/acme/web/pull/42 --wait
 zof review show rev_01JD0000000000000000000000 --json
 zof copilot ask "Why did the last run fail?"
 zof runs list --status running
+zof mobile test app-debug.apk --goal "Create a note" --goal "Save it" --fail-on-issues
 zof run --repo acme/app --pr 12 --site https://staging.acme.example --site-env staging --category security
 zof services status
 zof auth logout                                  # (or zof logout)
@@ -141,6 +142,7 @@ zof auth logout                                  # (or zof logout)
 |---|---|
 | auth | `login [--console-url URL] [--no-browser]`, `logout`, `whoami`, `tokens` (`zof login` / `zof logout` are aliases) |
 | config | `list`, `get <key>`, `set <key> <value>`, `use-org <id>`, `use-env <id>` (keys: `console_url`, `org_id`, `env_id`, `output_format`, `color`) |
+| mobile | `test <app.apk\|app.aab> [--goal "..."]... [--wait] [--fail-on-issues]` |
 | review | `<pr-url> [--wait [--timeout SECONDS]]` (default 900, at most 3600), `show <review-id> [--full]` |
 | copilot | `ask "<question>"`, `chat` (read-only from the CLI: answers and look-ups, never changes) |
 | agents | `list [--category] [--family] [--class]`, `show <key>`, `health <key>`, `run <key> --repo OWNER/NAME --commit SHA --capability KIND [--target-url URL] [--config JSON] [--yes]` (starts a run; uses credits; asks first) |
@@ -151,6 +153,8 @@ zof auth logout                                  # (or zof logout)
 | events | `stream [--topics a,b]` |
 
 Every console command takes `--json` and `--help`. Exit 0 is success, 1 a failure or refusal (including not signed in), 2 a usage error. Answering no to `zof agents run` exits 1. `zof review --wait` and `zof review show` exit 0 only for a review that finished and is complete, so CI can gate on them. **One sign-in.** `zof auth login` keeps the sign-in in your OS keychain (macOS Keychain, Windows Credential Manager, or a Secret Service keyring on Linux) through a pinned native binding. On Linux without the binding it uses `secret-tool`, which reads the secret from stdin, so the sign-in never appears in a process's arguments. Only where no keychain exists does it fall back to `~/.zof/credentials.json` (mode 0600), and it tells you so. A saved sign-in is sent only to the console that issued it. CI sets `ZOF_TOKEN` instead. `zof auth logout` revokes it in Zof and removes it from the keychain and the file.
+
+**Android builds.** `zof mobile test` uploads the APK or AAB to your company's Mobile tests page and prints the run link. With no goals, Zof explores the app. Use `--wait` to print the result and finding titles, or `--fail-on-issues` to wait and exit 1 for findings. Both modes exit 0 when the run passes and 2 when Zof couldn’t complete the check. With `--wait` alone, findings also exit 0. For CI, set `ZOF_API_KEY` to a console CLI bearer with access to a company where mobile testing is enabled. This command also accepts the usual `ZOF_TOKEN` or saved sign-in.
 
 **Planned test runs.** `zof runs create --repo …` (or `zof run …`) plans the tests, prints each with its gate and the price, asks `Run N tests for <price>? [y/N]`, then starts exactly the ticked tests with the plan's fingerprint and only the origins you pass with `--authorize`, and follows the run.
 - `--yes` skips the question only when stdin is not a terminal.
@@ -171,6 +175,7 @@ The local tools need none. The release gate and the console commands each read t
 | `ZOF_GATE_TOKEN` | `zof gate` | pipeline token (`zgt_`); required, never a flag |
 | `ZOF_API_URL` | `zof gate` | the Control Plane URL from Settings > Pipeline tokens. Console commands never read it. |
 | `ZOF_CONSOLE_URL` | console commands | console origin; default `https://console.zof.ai`. https only (http for localhost). Overrides `console_url` in `~/.zof/config.json`. |
+| `ZOF_API_KEY` | mobile tests | console CLI bearer for CI, used before `ZOF_TOKEN` or the saved sign-in |
 | `ZOF_TOKEN` | console commands and test runs | CLI token (`zofcli_`) for CI; overrides the `zof auth login` sign-in |
 | `ZOF_ORG_ID`, `ZOF_ENV_ID` | console commands | active organization and environment; override `zof config use-org` / `use-env` |
 | `ZOF_OUTPUT` | console commands | `table` (default) or `json` in `zof config list` |

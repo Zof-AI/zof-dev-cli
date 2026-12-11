@@ -45,6 +45,10 @@ export class ApiError extends Error {
     super(stripControl(message));
     this.name = 'ApiError';
   }
+
+  get transient(): boolean {
+    return this.errorCode === 'NETWORK_ERROR' || this.statusCode === 408 || this.statusCode === 429 || this.statusCode >= 500;
+  }
 }
 
 export interface RequestOptions {
@@ -103,7 +107,7 @@ export class ApiClient {
     const baseUrl = consoleOrigin(this.settings.baseUrl);
     const correlationId = randomUUID();
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}),
       Accept: 'application/json',
       'x-zof-correlation-id': correlationId,
       'x-zof-cli-version': this.settings.version,
@@ -120,7 +124,7 @@ export class ApiClient {
     const timer = setTimeout(() => controller.abort(), timeout);
     try {
       // No redirects: the bearer never follows one to another host.
-      const response = await this.settings.fetch(`${baseUrl}${path}`, {method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, redirect: 'manual'});
+      const response = await this.settings.fetch(`${baseUrl}${path}`, {method, headers, body: body instanceof FormData ? body : JSON.stringify(body), signal: controller.signal, redirect: 'manual'});
       clearTimeout(timer);
       const requestId = response.headers.get('x-request-id') || correlationId;
       if (!response.ok) {
