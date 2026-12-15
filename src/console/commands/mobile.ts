@@ -7,7 +7,10 @@ import {required, seg, type Command, type Ctx} from '../context.js';
 import {formatJson} from '../output.js';
 
 const route = '/api/v1/mobile-tests';
-const checking = new Set(['queued', 'preparing', 'running', 'reporting']);
+const checking = new Set(['queued', 'building', 'preparing', 'running', 'reporting']);
+const DEFAULT_TIMEOUT_S = 1800;
+const MAX_TIMEOUT_S = 21600;
+const READ_RETRIES = 3;
 const outcomes = new Map([
   ['passed', 'No issues found'], ['failed', 'Issues found'],
   ['error', "Couldn't check"], ['cancelled', "Couldn't check"],
@@ -23,32 +26,45 @@ async function buildFile(path: string): Promise<Blob> {
 
 interface Summary {runId: string; status: string; findings: {title: string}[]}
 
-async function waitForMobileTest(ctx: Ctx, client: ApiClient, runId: string): Promise<Summary> {
+const stillRunning = (timeoutS: number) =>
+  new Error(`The run did not finish within ${timeoutS} seconds. It may still be running; open it in Zof to see the result.`);
+
+async function waitForMobileTest(ctx: Ctx, client: ApiClient, runId: string, timeoutS: number): Promise<Summary> {
   const pollMs = 3000;
+  const {now, sleep} = ctx.deps;
+  const deadline = now() + timeoutS * 1000;
   let retries = 0;
   for (;;) {
     let result: Summary;
     try {
-      result = await client.get(`${route}/${seg(runId)}`);
+      result = await client.get(`${route}/${seg(runId)}`, {timeout: Math.max(1, Math.min(30_000, deadline - now()))});
     } catch (error) {
       // Only a read is safe to retry after a lost reply.
-      if (!(error instanceof ApiError) || !error.transient || retries >= 3) throw error;
+      if (!(error instanceof ApiError) || !error.transient) throw error;
+      if (retries >= READ_RETRIES) {
+        throw new Error(`${error.message.replace(/\.$/, '')} after ${READ_RETRIES} retries. The run may still be going; open it in Zof to see the result.`);
+      }
+      const delay = Math.max(pollMs * 2 ** retries, (error.retryAfterS ?? 0) * 1000);
       retries++;
-      await ctx.deps.sleep(Math.max(pollMs, (error.retryAfterS ?? 0) * 1000));
+      if (now() + delay >= deadline) throw stillRunning(timeoutS);
+      await sleep(delay);
       continue;
     }
     if (result?.runId !== runId) throw new Error('The console returned a different run.');
     if (!checking.has(result.status)) return result;
     retries = 0;
-    await ctx.deps.sleep(pollMs);
+    const remaining = deadline - now();
+    if (remaining <= 0) throw stillRunning(timeoutS);
+    await sleep(Math.min(pollMs, remaining));
+    if (now() >= deadline) throw stillRunning(timeoutS);
   }
 }
 
 export const mobileTest: Command = {
-  usage: 'zof mobile test <app.apk|app.aab> [--goal "..."]... [--wait] [--fail-on-issues] [--json]',
-  summary: 'Upload an Android build and print its console link. --fail-on-issues waits and exits 1 for findings. A check that could not finish exits 2.',
+  usage: 'zof mobile test <app.apk|app.aab> [--goal "..."]... [--wait] [--fail-on-issues] [--timeout SECONDS] [--json]',
+  summary: `Upload an Android build and print its console link. --fail-on-issues waits and exits 1 for findings. A check that could not finish, or a run still going after --timeout (default ${DEFAULT_TIMEOUT_S}), exits 2.`,
   args: ['app'],
-  flags: {goal: {kind: 'strings'}, wait: {kind: 'bool'}, 'fail-on-issues': {kind: 'bool'}},
+  flags: {goal: {kind: 'strings'}, wait: {kind: 'bool'}, 'fail-on-issues': {kind: 'bool'}, timeout: {kind: 'int', min: 1, max: MAX_TIMEOUT_S}},
   async run(ctx, p) {
     const path = required(p, 0, 'Android build');
     const file = await buildFile(path);
@@ -62,6 +78,8 @@ export const mobileTest: Command = {
     form.append('file', file, basename(path));
     const failOnIssues = p.flags['fail-on-issues'] === true;
     const wait = p.flags.wait === true || failOnIssues;
+    if (p.flags.timeout !== undefined && !wait) throw new UsageError('--timeout only applies with --wait or --fail-on-issues.');
+    const timeoutS = (p.flags.timeout as number | undefined) ?? DEFAULT_TIMEOUT_S;
     try {
       const key = ctx.deps.env.ZOF_API_KEY;
       const client = key ? new ApiClient({...ctx.client().settings, token: key}) : await ctx.authed();
@@ -80,7 +98,7 @@ export const mobileTest: Command = {
       }
 
       (ctx.json ? ctx.o.err : ctx.o.out)(run.url);
-      const result = await waitForMobileTest(ctx, client, run.runId);
+      const result = await waitForMobileTest(ctx, client, run.runId, timeoutS);
       const outcome = outcomes.get(result.status);
       if (!outcome || !Array.isArray(result.findings) || result.findings.some(f => typeof f?.title !== 'string')) {
         throw new Error('The console returned an invalid mobile test summary.');

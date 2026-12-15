@@ -20,11 +20,13 @@ function fixture(t, ext = 'apk') {
     const requests = [];
     const lines = {out: [], err: []};
     const pauses = [];
+    let clock = Date.now();
     const code = await consoleCommand('mobile', ['test', build, ...flags], {
       ...productionDeps('test'), home, env: {...env, ZOF_CONSOLE_URL: origin}, isTty: false,
       store: async () => saved ? {get: async () => JSON.stringify(saved)} : null,
       write: (stream, line) => lines[stream].push(line),
-      sleep: async ms => { pauses.push(ms); },
+      now: () => clock,
+      sleep: async ms => { pauses.push(ms); clock += ms; },
       fetch: async (url, init) => {
         const request = new Request(url, init);
         const form = request.method === 'POST' ? await request.formData() : undefined;
@@ -103,4 +105,41 @@ test('invalid inputs, a different issuer and unreadable results fail before a su
     assert.match(result.err.join('\n'), /Couldn't check/);
     assert.equal(result.requests.filter(r => r.method === 'POST').length, 1);
   }
+});
+
+test('a building run is still in progress, not an invalid summary', async t => {
+  const result = await fixture(t)(['--wait'], [run, {...run, status: 'building'}, {...run, status: 'passed', findings: []}]);
+  assert.equal(result.code, 0, result.err.join('\n'));
+  assert.deepEqual(result.out, [run.url, 'No issues found']);
+  assert.deepEqual(result.pauses, [3000]);
+});
+
+test('persistent 5xx while polling stops after 3 retries with backoff and a plain reason; the upload is sent once', async t => {
+  const failures = Array.from({length: 6}, () => new Response(JSON.stringify({error: 'unavailable'}), {status: 502}));
+  const result = await fixture(t)(['--fail-on-issues'], [run, ...failures]);
+  assert.equal(result.code, 2);
+  assert.deepEqual(result.pauses, [3000, 6000, 12000]);
+  assert.equal(result.requests.filter(r => r.method === 'POST').length, 1);
+  assert.equal(result.requests.filter(r => r.method === 'GET').length, 4);
+  assert.match(result.err.join('\n'), /^Couldn't check: unavailable after 3 retries\. The run may still be going; open it in Zof to see the result\.$/);
+});
+
+test('a 429 with Retry-After waits that long before the next read', async t => {
+  const result = await fixture(t)(['--wait'], [
+    run, new Response(null, {status: 429, headers: {'Retry-After': '20'}}), {...run, status: 'passed', findings: []},
+  ]);
+  assert.equal(result.code, 0, result.err.join('\n'));
+  assert.deepEqual(result.pauses, [20000]);
+});
+
+test('a run still going at --timeout exits 2 with a plain reason, and --timeout needs a wait', async t => {
+  const execute = fixture(t);
+  const running = Array.from({length: 10}, () => ({...run, status: 'running'}));
+  const result = await execute(['--wait', '--timeout', '7'], [run, ...running]);
+  assert.equal(result.code, 2);
+  assert.deepEqual(result.pauses, [3000, 3000, 1000]);
+  assert.match(result.err.join('\n'), /Couldn't check: The run did not finish within 7 seconds\. It may still be running/);
+  const usage = await execute(['--timeout', '7'], []);
+  assert.equal(usage.code, 2);
+  assert.deepEqual(usage.requests, []);
 });
