@@ -105,7 +105,7 @@ export function turnOutcome(events: CopilotEvent[], stopped?: StopReason, conver
   const error = events.find((e) => e.type === 'error')
   if (error) {
     const retry = typeof error.retryAfter === 'number' && Number.isFinite(error.retryAfter) ? ` Retry after ${error.retryAfter}s.` : ''
-    return {answer: null, error: cleanText(`${str(error.message) ?? `Copilot error (${String(error.code)}).`}${retry}`), exit: 1}
+    return {answer: null, error: cleanText(`${str(error.message) ?? `Zof error (${String(error.code)}).`}${retry}`), exit: 1}
   }
 
   const final = events.find((e) => e.type === 'final')
@@ -114,9 +114,9 @@ export function turnOutcome(events: CopilotEvent[], stopped?: StopReason, conver
     return {answer: null, error: oneLine(`Still running after ${TURN_DEADLINE_MS / 1000}s: see conversation ${conversationId ?? '?'} in the Zof console.`), exit: 1}
   }
 
-  if (!final || !text) return {answer: null, error: 'No answer from Copilot.', exit: 1}
+  if (!final || !text) return {answer: null, error: 'No answer from Zof.', exit: 1}
   if (final.status === 'complete' || final.status === 'no_answer') return {answer: text, error: null, exit: 0}
-  return {answer: text, error: cleanText(`Copilot stopped (${String(final.status)}).`), exit: 1}
+  return {answer: text, error: cleanText(`Zof stopped (${String(final.status)}).`), exit: 1}
 }
 
 /** The console history shows CLI chats by this title. */
@@ -152,8 +152,8 @@ export async function askTurn(
 
 /** An API refusal as one plain sentence, with what to do next (`inChat`: the next message starts a new conversation). */
 export function errorHint(e: ApiError, inChat = false): string {
-  // The cost guard's 503 says only "This is temporarily unavailable…": name Copilot instead.
-  const text = e.statusCode === 503 && e.errorCode === 'unavailable' ? 'Copilot is temporarily unavailable.' : e.message
+  // The cost guard's 503 says only "This is temporarily unavailable…": name Zof instead.
+  const text = e.statusCode === 503 && e.errorCode === 'unavailable' ? 'Zof is temporarily unavailable.' : e.message
   const base = /[.!?]$/.test(text) ? text : `${text}.`
   const hint =
     e.errorCode === 'conversation_not_found'

@@ -39,4 +39,6 @@ export async function main(args:string[]):Promise<number>{
     }
   }finally{process.removeListener('SIGINT',cancel);process.removeListener('SIGTERM',cancel);}
 }
+// A command that never settles must not end as a success.
+process.exitCode=2;
 main(process.argv.slice(2)).then(code=>{process.exitCode=code;}).catch(()=>{console.error('ZOF_INPUT_ERROR: check command, workspace, bounded relative paths and configuration; use zof help. No input details were logged.');process.exitCode=2;});

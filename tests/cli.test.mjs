@@ -4,10 +4,15 @@ import {mkdtemp,writeFile,readFile,rm,symlink} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
-import {init,loadConfig,verify,runTests,doctor,readEvidence} from '../dist/index.js';
+import {init,loadConfig,verify,runTests,doctor,readEvidence,VERSION} from '../dist/index.js';
 const cli=resolve('dist/cli.js');
 async function fixture(fn){const root=await mkdtemp(join(tmpdir(),'zof-cli-'));try{await fn(root);}finally{await rm(root,{recursive:true,force:true});}}
 const call=(root,args)=>spawnSync(process.execPath,[cli,...args],{cwd:root,encoding:'utf8',timeout:10000});
+test('reported library and CLI versions match package metadata',async()=>{
+ const {version}=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
+ assert.equal(VERSION,version);
+ for(const args of [['--version'],['version']]){const result=call(process.cwd(),args);assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),version);}
+});
 test('init refuses overwrite; config validates finite trusted commands',()=>fixture(async root=>{
  await init(root);assert.deepEqual((await loadConfig(root)).testCommands,[]);await assert.rejects(()=>init(root));
  await writeFile(join(root,'zof.config.json'),JSON.stringify({version:1,exclude:[],testCommands:[{name:'bad',argv:['node'],timeoutMs:999999999}]}));await assert.rejects(()=>loadConfig(root));

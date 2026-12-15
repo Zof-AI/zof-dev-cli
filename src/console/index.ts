@@ -3,7 +3,6 @@ import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {homedir, hostname} from 'node:os';
-import * as readline from 'node:readline/promises';
 import {ApiError} from './api.js';
 import {parseArgs, UsageError} from './args.js';
 import {AUTH} from './commands/auth.js';
@@ -15,6 +14,7 @@ import {AGENTS, APPROVALS, ARTIFACTS, RUNS} from './commands/resources.js';
 import {show as reviewShow, start as reviewStart} from './commands/review.js';
 import {makeCtx, NotSignedIn, type Command, type ConsoleDeps} from './context.js';
 import {errorLine, info} from './output.js';
+import {askLine} from '../run/ask.js';
 import {loadStore} from '../run/keychain.js';
 import {productionRunDeps, spawnProcess} from '../run/index.js';
 import {RUN_HELP, runCommand} from '../run/run.js';
@@ -44,7 +44,7 @@ const TOPICS: Record<string, {summary: string; commands: Record<string, Command>
   runs: {summary: 'Runs and their live activity', commands: {...RUNS, stream: RUNS_STREAM}},
   artifacts: {summary: 'Artifacts of an engine run', commands: ARTIFACTS},
   approvals: {summary: 'Remediation plan approvals', commands: APPROVALS},
-  copilot: {summary: 'Ask Copilot (read-only from the CLI)', commands: COPILOT},
+  copilot: {summary: 'Ask Zof (read-only from the CLI)', commands: COPILOT},
   review: {summary: 'Code reviews of GitHub pull requests', commands: {show: reviewShow}},
   services: {summary: 'Console health', commands: SERVICES},
   events: {summary: 'Live platform events', commands: EVENTS},
@@ -148,13 +148,7 @@ export function productionDeps(version: string): ConsoleDeps {
     raw: s => { process.stdout.write(s); },
     every: (fn, ms) => { const h = setInterval(fn, ms); h.unref(); return () => clearInterval(h); },
     exit: code => process.exit(code),
-    ...(process.stdin.isTTY === true ? {ask: async (question: string) => {
-      const rl = readline.createInterface({input: process.stdin, output: process.stderr});
-      // Ctrl-C at the question is a no: the abort rejects the pending question, read as no answer.
-      const stop = new AbortController();
-      rl.once('SIGINT', () => stop.abort());
-      try { return await rl.question(question, {signal: stop.signal}); } catch { return null; } finally { rl.close(); }
-    }} : {}),
+    ...(process.stdin.isTTY === true ? {ask: askLine} : {}),
     onInterrupt: handler => { process.on('SIGINT', handler); return () => { process.removeListener('SIGINT', handler); }; },
   };
 }

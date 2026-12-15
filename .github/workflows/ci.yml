@@ -11,6 +11,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         node: [22, 24]
+        include:
+          # The oldest version package.json allows; its readline closes differently.
+          - os: ubuntu-latest
+            node: 22.0.0
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
